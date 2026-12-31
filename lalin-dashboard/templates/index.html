@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roboflow Object Detector</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #eef1ec;
+    --panel: #ffffff;
+    --ink: #17211b;
+    --muted: #5d6b62;
+    --line: #cfd8d0;
+    --accent: #0f7a4f;
+    --accent-ink: #ffffff;
+    --danger: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #121915;
+      --panel: #1a231e;
+      --ink: #e8efe9;
+      --muted: #94a59a;
+      --line: #2c3a32;
+      --accent: #3ddc97;
+      --accent-ink: #08140e;
+      --danger: #ff8a80;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--paper); color: var(--ink);
+    font: 400 16px/1.5 "IBM Plex Sans", system-ui, sans-serif;
+  }
+  header { padding: 28px 24px 8px; max-width: 1200px; margin: 0 auto; }
+  h1 { font: 700 clamp(28px, 4vw, 40px)/1.1 "Bricolage Grotesque", sans-serif; margin: 0 0 6px; letter-spacing: -0.02em; }
+  header p { margin: 0; color: var(--muted); }
+  code { background: var(--panel); border: 1px solid var(--line); padding: 1px 6px; border-radius: 4px; font-size: 0.9em; }
+  main {
+    max-width: 1200px; margin: 0 auto; padding: 20px 24px 48px;
+    display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px;
+  }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  .stage {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+    min-height: 360px; display: flex; align-items: center; justify-content: center;
+    position: relative; overflow: hidden;
+  }
+  .stage.drag { outline: 2px dashed var(--accent); outline-offset: -8px; }
+  canvas { max-width: 100%; max-height: 72vh; display: none; }
+  .empty { text-align: center; padding: 32px; color: var(--muted); }
+  .empty strong { display: block; color: var(--ink); font: 700 22px "Bricolage Grotesque", sans-serif; margin-bottom: 6px; }
+  .side { display: flex; flex-direction: column; gap: 16px; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  .box h2 { font: 700 16px "Bricolage Grotesque", sans-serif; margin: 0 0 12px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; }
+  button, .btn {
+    font: 500 15px "IBM Plex Sans", sans-serif; cursor: pointer;
+    background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 6px;
+    padding: 10px 14px; display: inline-block;
+  }
+  button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  button:focus-visible, .btn:focus-visible, input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  label { display: flex; justify-content: space-between; font-size: 14px; color: var(--muted); margin-bottom: 4px; }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin-bottom: 12px; }
+  #status { font-size: 14px; color: var(--muted); min-height: 21px; }
+  #status.err { color: var(--danger); }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  li:first-child { border-top: 0; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .conf { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .none { color: var(--muted); font-size: 14px; }
+  video { display: none; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; font-size: 14px;
+    background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .chip.on { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .hint { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  canvas.editing { cursor: crosshair; touch-action: none; }
+  .check { display: flex; align-items: center; justify-content: flex-start; gap: 8px; font-size: 14px; color: var(--ink); margin-top: 4px; cursor: pointer; }
+  .check input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .zh { display: flex; align-items: center; gap: 10px; font-weight: 500; padding: 10px 0 4px; border-top: 1px solid var(--line); }
+  .zh:first-child { border-top: 0; padding-top: 0; }
+  .zh .n { margin-left: auto; font: 700 20px "Bricolage Grotesque", sans-serif; font-variant-numeric: tabular-nums; }
+  .sub { padding: 2px 0 2px 22px; font-size: 14px; color: var(--muted); display: flex; }
+  .sub .conf { margin-left: auto; }
+  .lamp { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+  .lamp:first-of-type { border-top: 0; padding-top: 0; }
+  .lamp .dot { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: 0 0 0 2px var(--line); }
+  .lamp.on .ln { font-weight: 700; }
+  .lamp .ls { color: var(--muted); }
+  .lamp .lt { margin-left: auto; font-variant-numeric: tabular-nums; }
+  summary { cursor: pointer; font: 700 16px "Bricolage Grotesque", sans-serif; }
+  pre { font-size: 12px; max-height: 280px; overflow: auto; white-space: pre-wrap; word-break: break-word; margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Object detector</h1>
+  <p>Workflow: <code>{{ model_id or "not set (fill in .env)" }}</code></p>
+</header>
+
+<main>
+  <section class="stage" id="stage" aria-live="polite">
+    <div class="empty" id="empty">
+      <strong>Drop an image here</strong>
+      or choose a file, or turn on the camera.
+    </div>
+    <canvas id="canvas"></canvas>
+    <video id="video" playsinline muted></video>
+  </section>
+
+  <aside class="side">
+    <div class="box">
+      <h2>Source</h2>
+      <div class="row">
+        <label class="btn" for="file" tabindex="0" id="pick">Choose image</label>
+        <input type="file" id="file" accept="image/*" hidden>
+        <button class="ghost" id="cam">Turn on camera</button>
+      </div>
+      <p id="status" role="status"></p>
+    </div>
+
+    <div class="box">
+      <h2>Settings</h2>
+      <label for="conf">Minimum confidence <span id="confv">40%</span></label>
+      <input type="range" id="conf" min="0" max="95" value="40">
+      <label class="check"><input type="checkbox" id="hideOut"> Hide objects outside zones</label>
+    </div>
+
+    <div class="box">
+      <h2>Zones</h2>
+      <div class="row" id="zoneBtns"></div>
+      <div class="row" style="margin-top:10px">
+        <button class="ghost" id="editBtn">Edit zones</button>
+        <button class="ghost" id="redrawBtn" style="display:none">Redraw</button>
+        <button class="ghost" id="resetBtn" style="display:none">Reset</button>
+      </div>
+      <p class="hint" id="zoneNote"></p>
+    </div>
+
+    <div class="box">
+      <h2>Traffic lights</h2>
+      <div id="lamps"></div>
+      <p class="hint" id="sigStatus">Waiting for the server…</p>
+    </div>
+
+    <div class="box">
+      <h2>Detections</h2>
+      <div id="results"><p class="none">No detections yet.</p></div>
+    </div>
+
+    <details class="box">
+      <summary>Raw Roboflow response</summary>
+      <pre id="raw">-</pre>
+    </details>
+  </aside>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const canvas = $("canvas"), ctx = canvas.getContext("2d");
+const video = $("video"), statusEl = $("status");
+const snap = document.createElement("canvas"), sctx = snap.getContext("2d");  // copy of the last frame
+
+// ---------- Zones ----------
+// Single source of truth: the server (app.py). Points are fractions (0-1) of the frame size,
+// in ESP32 direction order: north, east, south, west. Edits are saved back through /api/zones.
+let zones = {{ zones|tojson }};
+let activeZone = 0, editMode = false, drag = null;
+let lastPreds = [], lastImage = null;
+
+function updateNote() {
+  $("zoneNote").textContent = editMode
+    ? "Click = add a point (near an edge = insert it there). Drag a point to move it. Right-click or double-click a point to delete it. Click Done editing to save."
+    : "Zones are stored on the server and are the same ones used for the MQTT counts. Click Edit zones to adjust them.";
+}
+async function saveZones(quiet = false) {
+  if (zones.some(z => z.pts.length < 3)) {
+    if (!quiet) setStatus("Every zone needs at least 3 points before it can be saved.", true);
+    return false;
+  }
+  try {
+    const res = await fetch("/api/zones", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pts: zones.map(z => z.pts) }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Request failed.");
+    setStatus("Zones saved on the server.");
+    return true;
+  } catch (e) { setStatus("Zones not saved: " + e.message, true); return false; }
+}
+async function finishEdit() {
+  if (!(await saveZones())) return false;
+  setEdit(false);
+  return true;
+}
+function renderZoneBtns() {
+  $("zoneBtns").innerHTML = zones.map((z, i) =>
+    `<button class="chip ${i === activeZone ? "on" : ""}" data-i="${i}"><span class="sw" style="background:${z.color}"></span>${z.dir}</button>`).join("");
+}
+
+const scaled = (z, w, h) => z.pts.map(([x, y]) => [x * w, y * h]);
+function inside(px, py, poly) {
+  let c = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > py) !== (yj > py) && px < (xj - xi) * (py - yi) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function zoneIndex(p, w, h) {
+  return zones.findIndex(z => z.pts.length >= 3 && inside(p.x, p.y, scaled(z, w, h)));
+}
+
+const colors = ["#e63946", "#f4a261", "#2a9d8f", "#457b9d", "#9b5de5", "#f15bb5", "#00bbf9", "#8ac926"];
+const colorOf = {};
+let stream = null, running = false;
+
+const setStatus = (t, err = false) => { statusEl.textContent = t; statusEl.className = err ? "err" : ""; };
+const colorFor = c => colorOf[c] ??= colors[Object.keys(colorOf).length % colors.length];
+const redraw = () => { if (snap.width) draw(snap, snap.width, snap.height, lastPreds); };
+
+$("hideOut").onchange = () => { if (!stream) redraw(); };
+$("conf").oninput = e => $("confv").textContent = e.target.value + "%";
+$("conf").onchange = () => { if (!stream && lastImage) detectBlobImage(lastImage); };
+
+// width/height = size of the submitted frame, so the server can place the zones on it.
+// publish = only live camera frames may update the counts sent to MQTT.
+async function callApi(blob, w, h, publish) {
+  const fd = new FormData();
+  fd.append("image", blob, "frame.jpg");
+  fd.append("confidence", $("conf").value);
+  fd.append("width", w);
+  fd.append("height", h);
+  fd.append("publish", publish ? "1" : "0");
+  const res = await fetch("/api/detect", { method: "POST", body: fd });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Request failed.");
+  return data;
+}
+
+function show(w, h) {
+  canvas.width = w; canvas.height = h;
+  canvas.style.display = "block";
+  $("empty").style.display = "none";
+}
+
+function draw(source, w, h, preds) {
+  if (source !== snap) { snap.width = w; snap.height = h; sctx.drawImage(source, 0, 0, w, h); }
+  show(w, h);
+  lastPreds = preds;
+  ctx.drawImage(snap, 0, 0, w, h);
+  const lw = Math.max(2, w / 300), fs = Math.max(13, w / 50);
+  zones.forEach((z, zi) => {
+    const poly = scaled(z, w, h);
+    if (!poly.length) return;
+    ctx.beginPath(); poly.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+    ctx.lineWidth = lw * (editMode && zi === activeZone ? 2.2 : 1.5); ctx.strokeStyle = z.color;
+    if (poly.length >= 3) {
+      ctx.closePath();
+      ctx.globalAlpha = 0.18; ctx.fillStyle = z.color; ctx.fill(); ctx.globalAlpha = 1;
+      ctx.stroke();
+      const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length, cy = poly.reduce((s, p) => s + p[1], 0) / poly.length;
+      ctx.font = `700 ${Math.max(14, w / 45)}px "Bricolage Grotesque", sans-serif`;
+      ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.lineWidth = 4; ctx.strokeStyle = "rgba(0,0,0,.7)"; ctx.strokeText(z.dir.toUpperCase(), cx, cy);
+      ctx.fillStyle = "#fff"; ctx.fillText(z.dir.toUpperCase(), cx, cy);
+      ctx.textAlign = "start";
+    } else ctx.stroke();
+  });
+  ctx.lineWidth = lw; ctx.font = `500 ${fs}px "IBM Plex Sans", sans-serif`; ctx.textBaseline = "top";
+  const hide = $("hideOut").checked;
+  for (const p of preds) {
+    const zi = zoneIndex(p, w, h);
+    if (zi < 0 && hide) continue;
+    const x = p.x - p.width / 2, y = p.y - p.height / 2;
+    const col = zi >= 0 ? zones[zi].color : "#8a8f8c";
+    ctx.globalAlpha = zi >= 0 ? 1 : 0.55;
+    ctx.strokeStyle = col; ctx.strokeRect(x, y, p.width, p.height);
+    const label = `${p.class} ${Math.round(p.confidence * 100)}%`;
+    const tw = ctx.measureText(label).width + 10, th = fs + 6;
+    const ty = y - th < 0 ? y : y - th;
+    ctx.fillStyle = col; ctx.fillRect(x, ty, tw, th);
+    ctx.fillStyle = "#fff"; ctx.fillText(label, x + 5, ty + 3);
+    ctx.globalAlpha = 1;
+  }
+  if (editMode) {  // draggable handles
+    const r = Math.max(6, w / 150);
+    zones.forEach((z, zi) => scaled(z, w, h).forEach(([x, y]) => {
+      ctx.beginPath(); ctx.arc(x, y, zi === activeZone ? r * 1.2 : r, 0, 7);
+      ctx.fillStyle = z.color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = "#fff"; ctx.stroke();
+    }));
+  }
+  renderZoneList(preds, w, h);
+}
+
+function renderZoneList(preds, w, h) {
+  const groups = zones.map(() => []), outside = [];
+  preds.forEach(p => { const i = zoneIndex(p, w, h); (i < 0 ? outside : groups[i]).push(p); });
+  const item = p => `<div class="sub">${p.class}<span class="conf">${(p.confidence * 100).toFixed(0)}%</span></div>`;
+  const head = (c, name, n) => `<div class="zh"><span class="sw" style="background:${c}"></span>${name}<span class="n">${n}</span></div>`;
+  $("results").innerHTML =
+    zones.map((z, i) => head(z.color, z.name, groups[i].length) + groups[i].map(item).join("")).join("") +
+    head("#8a8f8c", "Outside zones", outside.length) + outside.map(item).join("");
+}
+
+function list(preds, classes = []) {
+  if (preds.length) return;  // the per-zone list is already built by draw()
+  const el = $("results");
+  if (!classes.length) { el.innerHTML = '<p class="none">No objects detected.</p>'; return; }
+  el.innerHTML = [...classes].sort((a, b) => b.confidence - a.confidence).slice(0, 10).map(c =>
+    `<div class="sub" style="padding-left:0">${c.class}<span class="conf">${(c.confidence * 100).toFixed(1)}%</span></div>`).join("");
+}
+
+// ---------- Zone editor ----------
+const toCanvas = e => {
+  const r = canvas.getBoundingClientRect();
+  return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height];
+};
+const hitRadius = () => 14 * canvas.width / canvas.getBoundingClientRect().width;
+
+function hitVertex(x, y) {
+  let best = null, bd = hitRadius();
+  zones.forEach((z, zi) => scaled(z, canvas.width, canvas.height).forEach(([px, py], pi) => {
+    const d = Math.hypot(px - x, py - y);
+    if (d < bd) { bd = d; best = [zi, pi]; }
+  }));
+  return best;
+}
+
+function addPoint(x, y) {
+  const w = canvas.width, h = canvas.height, z = zones[activeZone], poly = scaled(z, w, h);
+  if (poly.length >= 3) {  // insert on the nearest edge when the click is close to a line
+    let bi = -1, bd = hitRadius(), bp = null;
+    poly.forEach(([x1, y1], i) => {
+      const [x2, y2] = poly[(i + 1) % poly.length];
+      const dx = x2 - x1, dy = y2 - y1, t = Math.max(0, Math.min(1, ((x - x1) * dx + (y - y1) * dy) / (dx * dx + dy * dy || 1)));
+      const px = x1 + t * dx, py = y1 + t * dy, d = Math.hypot(x - px, y - py);
+      if (d < bd) { bd = d; bi = i; bp = [px, py]; }
+    });
+    if (bi >= 0) { z.pts.splice(bi + 1, 0, [bp[0] / w, bp[1] / h]); return; }
+  }
+  z.pts.push([x / w, y / h]);
+}
+
+canvas.addEventListener("pointerdown", e => {
+  if (!editMode || e.button !== 0) return;
+  const [x, y] = toCanvas(e), hit = hitVertex(x, y);
+  if (hit) { drag = hit; activeZone = hit[0]; canvas.setPointerCapture(e.pointerId); }
+  else addPoint(x, y);
+  renderZoneBtns(); redraw();
+});
+canvas.addEventListener("pointermove", e => {
+  if (!editMode || !drag) return;
+  const [x, y] = toCanvas(e);
+  zones[drag[0]].pts[drag[1]] = [Math.min(1, Math.max(0, x / canvas.width)), Math.min(1, Math.max(0, y / canvas.height))];
+  redraw();
+});
+canvas.addEventListener("pointerup", () => { if (drag) { drag = null; saveZones(true); } });
+canvas.addEventListener("pointercancel", () => { drag = null; });
+
+function removeVertexAt(e) {
+  if (!editMode) return;
+  e.preventDefault();
+  const hit = hitVertex(...toCanvas(e));
+  if (hit && zones[hit[0]].pts.length > 3) { zones[hit[0]].pts.splice(hit[1], 1); saveZones(true); redraw(); }
+}
+canvas.addEventListener("contextmenu", removeVertexAt);
+canvas.addEventListener("dblclick", removeVertexAt);
+
+function setEdit(on) {
+  editMode = on;
+  canvas.classList.toggle("editing", on);
+  $("editBtn").textContent = on ? "Done editing" : "Edit zones";
+  $("redrawBtn").style.display = $("resetBtn").style.display = on ? "" : "none";
+  updateNote(); redraw();
+}
+$("editBtn").onclick = () => {
+  if (editMode) { finishEdit(); return; }
+  if (!snap.width) { setStatus("Load an image or turn on the camera first, then edit zones.", true); return; }
+  if (stream) { stopCamera(); setStatus("Camera stopped so zones can be edited on the last frame."); }
+  setEdit(true);
+};
+$("redrawBtn").onclick = () => { zones[activeZone].pts = []; redraw(); };
+$("resetBtn").onclick = async () => {
+  try {
+    const res = await fetch("/api/zones", { method: "DELETE" });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Request failed.");
+    zones = data.zones; activeZone = 0;
+    renderZoneBtns(); redraw(); setStatus("Zones reset to the defaults.");
+  } catch (e) { setStatus("Could not reset zones: " + e.message, true); }
+};
+$("zoneBtns").onclick = e => {
+  const b = e.target.closest("button"); if (!b) return;
+  activeZone = +b.dataset.i; renderZoneBtns(); redraw();
+};
+renderZoneBtns(); updateNote();
+
+// ---------- Images ----------
+async function detectBlobImage(img) {
+  setStatus("Detecting…");
+  try {
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.getContext("2d").drawImage(img, 0, 0);
+    const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.9));
+    const data = await callApi(blob, c.width, c.height, false);  // still images never publish to MQTT
+    draw(img, c.width, c.height, data.predictions);
+    list(data.predictions, data.classes);
+    $("raw").textContent = JSON.stringify(data.raw, null, 2);
+    const n = data.predictions.length || data.classes.length;
+    setStatus(n ? `${n} result(s).` : "No readable results. See 'Raw Roboflow response' below.");
+    if (!data.predictions.length && data.image) {
+      const vis = new Image();
+      vis.onload = () => { show(vis.naturalWidth, vis.naturalHeight); ctx.drawImage(vis, 0, 0); };
+      vis.src = "data:image/jpeg;base64," + data.image;
+    }
+  } catch (e) { setStatus(e.message, true); }
+}
+
+function loadFile(file) {
+  if (!file || !file.type.startsWith("image/")) { setStatus("The file must be an image.", true); return; }
+  stopCamera();
+  const img = new Image();
+  img.onload = () => { lastImage = img; detectBlobImage(img); };
+  img.src = URL.createObjectURL(file);
+}
+
+$("file").onchange = e => loadFile(e.target.files[0]);
+$("pick").onkeydown = e => { if (e.key === "Enter" || e.key === " ") $("file").click(); };
+const stage = $("stage");
+stage.ondragover = e => { e.preventDefault(); stage.classList.add("drag"); };
+stage.ondragleave = () => stage.classList.remove("drag");
+stage.ondrop = e => { e.preventDefault(); stage.classList.remove("drag"); loadFile(e.dataTransfer.files[0]); };
+
+// ---------- Camera ----------
+async function startCamera() {
+  if (editMode && !(await finishEdit())) return;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+  } catch (e) { setStatus("Cannot access the camera: " + e.message, true); return; }
+  video.srcObject = stream; await video.play();
+  running = true; $("cam").textContent = "Turn off camera"; setStatus("Camera on.");
+  loop();
+}
+
+function stopCamera() {
+  running = false;
+  if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+  $("cam").textContent = "Turn on camera";
+}
+
+async function loop() {
+  const grab = document.createElement("canvas");
+  while (running) {
+    const w = video.videoWidth, h = video.videoHeight;
+    if (!w) { await new Promise(r => setTimeout(r, 100)); continue; }
+    grab.width = w; grab.height = h;
+    grab.getContext("2d").drawImage(video, 0, 0, w, h);
+    try {
+      const t0 = performance.now();
+      const blob = await new Promise(r => grab.toBlob(r, "image/jpeg", 0.7));
+      const data = await callApi(blob, w, h, true);
+      if (!running) break;
+      draw(grab, w, h, data.predictions);
+      list(data.predictions, data.classes);
+      $("raw").textContent = JSON.stringify(data.raw, null, 2);
+      setStatus(`Camera on · ${Math.round(performance.now() - t0)} ms per frame · MQTT ${data.published ? "publishing" : "off"}`);
+    } catch (e) { setStatus(e.message, true); stopCamera(); }
+  }
+}
+
+$("cam").onclick = () => stream ? (stopCamera(), setStatus("Camera turned off.")) : startCamera();
+
+// ---------- Traffic light status ----------
+// The ESP32 publishes which direction is active, its phase and the time left over MQTT.
+// app.py estimates the remaining time for every direction (/api/signal); we poll it here.
+const LAMP = { hijau: ["Green", "#2ecc71"], kuning: ["Yellow", "#f5c400"], merah: ["Red", "#e63946"] };
+let sig = null, sigAt = 0;
+
+async function pollSignal() {
+  try {
+    const res = await fetch("/api/signal");
+    sig = await res.json(); sigAt = performance.now();
+  } catch (e) { sig = null; }
+  renderSignal();
+}
+
+function renderSignal() {
+  const box = $("lamps"), note = $("sigStatus");
+  if (!sig) { box.innerHTML = ""; note.textContent = "Cannot reach the server."; return; }
+  note.textContent = !sig.mqtt ? "MQTT broker not connected (check MQTT_HOST in .env)."
+    : !sig.connected ? "Connected to MQTT, waiting for the ESP32 status…"
+    : "ESP32 connected. Times are estimates based on the current vehicle counts.";
+  if (!sig.connected) { box.innerHTML = ""; return; }
+  const elapsed = performance.now() - sigAt;  // keep the countdown smooth between polls
+  box.innerHTML = sig.lamps.map(l => {
+    const z = zones.find(z => z.arah === l.arah) || { dir: l.arah };
+    const [label, color] = LAMP[l.state] || ["?", "#888"];
+    const secs = Math.ceil(Math.max(0, l.sisa_ms - elapsed) / 1000);
+    const text = l.state === "merah" ? `green in ${secs} s` : `${secs} s left`;
+    return `<div class="lamp ${l.state === "merah" ? "" : "on"}"><span class="dot" style="background:${color}"></span>` +
+      `<span class="ln">${z.dir}</span><span class="ls">${label}</span><span class="lt">${text}</span></div>`;
+  }).join("");
+}
+pollSignal();
+setInterval(pollSignal, 1000);
+setInterval(renderSignal, 250);
+</script>
+</body>
+</html>
